@@ -28,10 +28,12 @@ Every subcommand accepts the same backend options:
 
 | Option | Description |
 |---|---|
-| `--backend {openai,ollama}` | Defaults to `openai` if `OPENAI_API_KEY` is set, else `ollama` |
-| `--model NAME` | Model name, e.g. `gpt-4o-mini` or `llama3` (required) |
+| `--backend {openai,bedrock,ollama}` | Defaults to `openai` if `OPENAI_API_KEY` is set, else `bedrock` if `BEDROCK_API_KEY` is set, else `ollama` |
+| `--model NAME` | Model name, e.g. `gpt-4o-mini`, `anthropic.claude-sonnet-4-5-20250929-v1:0`, or `llama3` (required) |
 | `--openai-api-key KEY` | OpenAI API key (default: `OPENAI_API_KEY` env var) |
 | `--openai-base-url URL` | Override for OpenAI-compatible providers |
+| `--bedrock-api-key KEY` | Amazon Bedrock API key (default: `BEDROCK_API_KEY` env var) |
+| `--bedrock-region REGION` | Bedrock region (default: `AWS_REGION` env var, else `us-east-1`) |
 | `--ollama-url URL` | Ollama server (default: `http://localhost:11434`) |
 | `--temperature T` | Sampling temperature (default: 0, as in the paper) |
 | `--timeout SECONDS` | Per-request timeout (default: 600; 0 disables) |
@@ -71,6 +73,16 @@ Add `--json` for a machine-readable report. Or do both steps at once:
 bineval run --model gpt-4o-mini \
     --task "Write a one-sentence tagline that mentions coffee." \
     --candidate "Wake up to great coffee, brewed fresh daily."
+```
+
+The same works against Amazon Bedrock (uses Bedrock's OpenAI-compatible
+endpoint with a [Bedrock API key](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html)):
+
+```bash
+export BEDROCK_API_KEY=...
+bineval run --backend bedrock --bedrock-region us-east-1 \
+    --model anthropic.claude-sonnet-4-5-20250929-v1:0 \
+    --task "..." --candidate "..."
 ```
 
 ### 3. Self prompt update (Section 3.4)

@@ -27,14 +27,16 @@ def build_parser() -> argparse.ArgumentParser:
     group = backend.add_argument_group("LLM backend")
     group.add_argument(
         "--backend",
-        choices=["openai", "ollama"],
+        choices=["openai", "bedrock", "ollama"],
         default=None,
-        help="LLM backend (default: openai if OPENAI_API_KEY is set, else ollama)",
+        help="LLM backend (default: openai if OPENAI_API_KEY is set, else "
+        "bedrock if BEDROCK_API_KEY is set, else ollama)",
     )
     group.add_argument(
         "--model",
         required=True,
-        help="model name, e.g. gpt-4o-mini (openai) or llama3 (ollama)",
+        help="model name, e.g. gpt-4o-mini (openai), "
+        "anthropic.claude-sonnet-4-5-20250929-v1:0 (bedrock), or llama3 (ollama)",
     )
     group.add_argument(
         "--openai-api-key",
@@ -45,6 +47,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--openai-base-url",
         default=None,
         help="override the OpenAI API base URL (for OpenAI-compatible providers)",
+    )
+    group.add_argument(
+        "--bedrock-api-key",
+        default=None,
+        help="Amazon Bedrock API key (default: BEDROCK_API_KEY environment variable)",
+    )
+    group.add_argument(
+        "--bedrock-region",
+        default=None,
+        help="Amazon Bedrock region (default: AWS_REGION environment "
+        "variable, else us-east-1)",
     )
     group.add_argument(
         "--ollama-url",
@@ -175,10 +188,14 @@ def build_parser() -> argparse.ArgumentParser:
     tgroup = p_cross.add_argument_group(
         "target evaluator backend (defaults to the source backend settings)"
     )
-    tgroup.add_argument("--target-backend", choices=["openai", "ollama"], default=None)
+    tgroup.add_argument(
+        "--target-backend", choices=["openai", "bedrock", "ollama"], default=None
+    )
     tgroup.add_argument("--target-model", required=True, help="target evaluator model name")
     tgroup.add_argument("--target-openai-api-key", default=None)
     tgroup.add_argument("--target-openai-base-url", default=None)
+    tgroup.add_argument("--target-bedrock-api-key", default=None)
+    tgroup.add_argument("--target-bedrock-region", default=None)
     tgroup.add_argument("--target-ollama-url", default=None)
     p_cross.add_argument(
         "--iterations", type=int, default=5, help="max iterations (default: %(default)s)"
@@ -237,15 +254,28 @@ def add_eval_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def resolve_backend(
+    backend: str | None, openai_key: str | None, bedrock_key: str | None
+) -> tuple[str, str | None]:
+    """Resolve the backend and the API key it should use."""
+    if backend is None:
+        backend = "openai" if openai_key else "bedrock" if bedrock_key else "ollama"
+    key = {"openai": openai_key, "bedrock": bedrock_key}.get(backend)
+    return backend, key
+
+
 def make_client(args: argparse.Namespace) -> LLMClient:
-    api_key = args.openai_api_key or os.environ.get("OPENAI_API_KEY")
-    backend = args.backend or ("openai" if api_key else "ollama")
+    openai_key = args.openai_api_key or os.environ.get("OPENAI_API_KEY")
+    bedrock_key = args.bedrock_api_key or os.environ.get("BEDROCK_API_KEY")
+    backend, api_key = resolve_backend(args.backend, openai_key, bedrock_key)
     return LLMClient(
         backend=backend,
         model=args.model,
         api_key=api_key,
-        base_url=args.openai_base_url,
+        base_url=args.openai_base_url if backend == "openai" else None,
         ollama_url=args.ollama_url,
+        bedrock_region=args.bedrock_region
+        or os.environ.get("AWS_REGION", "us-east-1"),
         temperature=args.temperature,
         timeout=args.timeout or None,
         think=args.think,
@@ -348,22 +378,32 @@ def cmd_run(args: argparse.Namespace) -> None:
 
 
 def make_target_client(args: argparse.Namespace) -> LLMClient:
-    api_key = (
+    openai_key = (
         args.target_openai_api_key
         or args.openai_api_key
         or os.environ.get("OPENAI_API_KEY")
     )
-    backend = (
-        args.target_backend
-        or args.backend
-        or ("openai" if api_key else "ollama")
+    bedrock_key = (
+        args.target_bedrock_api_key
+        or args.bedrock_api_key
+        or os.environ.get("BEDROCK_API_KEY")
+    )
+    backend, api_key = resolve_backend(
+        args.target_backend or args.backend, openai_key, bedrock_key
     )
     return LLMClient(
         backend=backend,
         model=args.target_model,
         api_key=api_key,
-        base_url=args.target_openai_base_url or args.openai_base_url,
+        base_url=(
+            args.target_openai_base_url or args.openai_base_url
+            if backend == "openai"
+            else None
+        ),
         ollama_url=args.target_ollama_url or args.ollama_url,
+        bedrock_region=args.target_bedrock_region
+        or args.bedrock_region
+        or os.environ.get("AWS_REGION", "us-east-1"),
         temperature=args.temperature,
         timeout=args.timeout or None,
         think=args.think,

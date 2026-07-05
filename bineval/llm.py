@@ -1,4 +1,7 @@
-"""LLM backend abstraction over OpenAI and Ollama.
+"""LLM backend abstraction over OpenAI, Amazon Bedrock, and Ollama.
+
+Bedrock is accessed through its OpenAI-compatible chat completions endpoint
+with a Bedrock API key (bearer token), so no AWS SDK is required.
 
 Ollama uses the native /api/chat endpoint rather than the OpenAI-compatible
 one because only the native API exposes the "think" option; without it,
@@ -31,6 +34,7 @@ class LLMClient:
         api_key: str | None = None,
         base_url: str | None = None,
         ollama_url: str = "http://localhost:11434",
+        bedrock_region: str = "us-east-1",
         temperature: float = 0.0,
         timeout: float | None = 600.0,
         think: bool = False,
@@ -46,6 +50,18 @@ class LLMClient:
                     "(--openai-api-key or the OPENAI_API_KEY environment variable)"
                 )
             self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=timeout)
+        elif backend == "bedrock":
+            if not api_key:
+                raise ValueError(
+                    "Bedrock backend requires an API key "
+                    "(--bedrock-api-key or the BEDROCK_API_KEY environment variable)"
+                )
+            self._client = OpenAI(
+                api_key=api_key,
+                base_url=base_url
+                or f"https://bedrock-runtime.{bedrock_region}.amazonaws.com/openai/v1",
+                timeout=timeout,
+            )
         elif backend == "ollama":
             self._ollama_chat_url = ollama_url.rstrip("/") + "/api/chat"
             self._http = httpx.Client(timeout=timeout)
@@ -57,7 +73,7 @@ class LLMClient:
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
-        if self.backend == "openai":
+        if self.backend in ("openai", "bedrock"):
             response = self._client.chat.completions.create(
                 model=self.model,
                 messages=messages,
