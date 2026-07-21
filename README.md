@@ -1,6 +1,6 @@
 # bineval
 
-Python implementation of **BinEval** from *"Ask, Don't Judge: Binary Questions
+Fable-powered Python implementation of **BinEval** from *"Ask, Don't Judge: Binary Questions
 for Interpretable LLM Evaluation and Self-Improvement"*
 ([arXiv:2606.27226](https://arxiv.org/abs/2606.27226)).
 
